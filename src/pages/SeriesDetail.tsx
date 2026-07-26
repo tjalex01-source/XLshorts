@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { useProfile } from '../contexts/ProfileContext';
 import type { Film, Series } from '../types/database';
 import {
-  Play, ChevronLeft, Clock, Star, Loader2, Film as FilmIcon,
+  Play, Plus, Check, ChevronLeft, Clock, Star, Loader2, Film as FilmIcon,
   ChevronDown, ChevronUp
 } from 'lucide-react';
 import { formatDuration } from '../lib/utils';
@@ -111,14 +112,42 @@ export default function SeriesDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeProfile } = useProfile();
   const [series, setSeries] = useState<Series | null>(null);
   const [episodes, setEpisodes] = useState<Film[]>([]);
   const [loading, setLoading] = useState(true);
+  const [inList, setInList] = useState(false);
+  const [wlBusy, setWlBusy] = useState(false);
 
   useEffect(() => {
     if (!id) return;
     loadSeries(id);
   }, [id]);
+
+  useEffect(() => {
+    if (!user || !id) { setInList(false); return; }
+    const profileId = activeProfile?.id ?? null;
+    let q = supabase.from('watchlist').select('id').eq('user_id', user.id).eq('series_id', id);
+    q = profileId ? q.eq('profile_id', profileId) : q.is('profile_id', null);
+    q.maybeSingle().then(({ data }) => setInList(!!data));
+  }, [user, id, activeProfile]);
+
+  async function toggleList() {
+    if (!user) { navigate('/auth'); return; }
+    if (!id || wlBusy) return;
+    setWlBusy(true);
+    const profileId = activeProfile?.id ?? null;
+    if (inList) {
+      let del = supabase.from('watchlist').delete().eq('user_id', user.id).eq('series_id', id);
+      del = profileId ? del.eq('profile_id', profileId) : del.is('profile_id', null);
+      await del;
+      setInList(false);
+    } else {
+      await supabase.from('watchlist').insert({ user_id: user.id, series_id: id, profile_id: profileId });
+      setInList(true);
+    }
+    setWlBusy(false);
+  }
 
   async function loadSeries(seriesId: string) {
     setLoading(true);
@@ -224,16 +253,23 @@ export default function SeriesDetail() {
               </p>
             )}
 
-            {firstEpisode && (
-              <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3">
+              {firstEpisode && (
                 <Link
                   to={`/watch/${firstEpisode.id}`}
                   className="flex items-center gap-3 px-7 py-3 bg-white hover:bg-[#e8a020] text-black font-bold rounded-full transition-all duration-200 shadow-lg text-sm"
                 >
                   <Play size={16} fill="black" /> Play from Start
                 </Link>
-              </div>
-            )}
+              )}
+              <button
+                onClick={toggleList}
+                disabled={wlBusy}
+                className="flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-full transition-all duration-200 border border-white/20 text-sm disabled:opacity-60"
+              >
+                {inList ? <><Check size={16} className="text-[#e8a020]" /> In My List</> : <><Plus size={16} /> My List</>}
+              </button>
+            </div>
           </div>
         </div>
 
