@@ -28,7 +28,7 @@ export default function HeroSection({ films, watchlistIds, onToggleWatchlist }: 
 
   useEffect(() => {
     if (films.length <= 1) return;
-    const t = setInterval(next, 7000);
+    const t = setInterval(next, 5000);
     return () => clearInterval(t);
   }, [activeIndex, films.length]);
 
