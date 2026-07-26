@@ -1142,6 +1142,7 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
   const [uploadMode, setUploadMode] = useState<'file' | 'url'>(film?.video_url ? 'url' : 'file');
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [backdropFile, setBackdropFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -1154,6 +1155,7 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
 
   const videoInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
+  const backdropInputRef = useRef<HTMLInputElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
   const castCrewInputRef = useRef<HTMLInputElement>(null);
 
@@ -1254,6 +1256,7 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
     let videoUrl = data.video_url;
     let videoStoragePath = film?.video_storage_path ?? '';
     let thumbnailUrl = data.thumbnail_url;
+    let backdropUrl = data.backdrop_url;
 
     if (uploadMode === 'file' && videoFile) {
       setUploading(true);
@@ -1284,12 +1287,22 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
       }
     }
 
+    if (backdropFile) {
+      const path = `${userId}/backdrop_${Date.now()}_${backdropFile.name}`;
+      const { data: bdData, error: bdError } = await supabase.storage
+        .from('film-thumbnails').upload(path, backdropFile, { upsert: false });
+      if (!bdError && bdData) {
+        const { data: urlData } = supabase.storage.from('film-thumbnails').getPublicUrl(bdData.path);
+        backdropUrl = urlData.publicUrl;
+      }
+    }
+
     const toArr = (s: string) => s.split(',').map(t => t.trim()).filter(Boolean);
 
     const payload: Record<string, unknown> = {
       title: data.title.trim(), description: data.description, director: data.director,
       duration_seconds: data.duration_seconds, release_year: data.release_year, rating: data.rating,
-      thumbnail_url: thumbnailUrl, backdrop_url: data.backdrop_url, video_url: videoUrl,
+      thumbnail_url: thumbnailUrl, backdrop_url: backdropUrl, video_url: videoUrl,
       video_storage_path: videoStoragePath, imdb_score: data.imdb_score, tags: toArr(data.tags),
       language: data.language, country_of_origin: data.country_of_origin,
       production_company: data.production_company, cast_members: toArr(data.cast_members),
@@ -1631,10 +1644,14 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
               )}
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-neutral-300 mb-4">Thumbnail &amp; Backdrop</h3>
+              <h3 className="text-sm font-semibold text-neutral-300 mb-1">Poster &amp; Backdrop</h3>
+              <p className="text-xs text-neutral-500 mb-4 leading-relaxed">
+                The <span className="text-neutral-300">poster</span> is the tall/portrait image shown on cards. The <span className="text-neutral-300">backdrop</span> is a separate <span className="text-neutral-300">wide, landscape</span> image shown behind your film when it's featured on the home page.
+                <span className="text-[#e8a020]"> A wide backdrop looks best when your film is featured — if you don't add one, your poster is used instead.</span>
+              </p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className={labelCls}>Thumbnail (Upload)</label>
+                  <label className={labelCls}>Poster (Upload) <span className="text-neutral-600">· tall/portrait</span></label>
                   <div onClick={() => thumbInputRef.current?.click()}
                     className="border border-dashed border-white/15 hover:border-[#e8a020]/40 rounded-xl p-5 text-center cursor-pointer transition-all">
                     {thumbnailFile ? <p className="text-white text-sm">{thumbnailFile.name}</p> : <p className="text-neutral-500 text-sm">Click to upload</p>}
@@ -1642,11 +1659,19 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
                   <input ref={thumbInputRef} type="file" accept="image/*" className="hidden" onChange={e => setThumbnailFile(e.target.files?.[0] ?? null)} />
                 </div>
                 <div>
-                  <label className={labelCls}>Thumbnail URL</label>
+                  <label className={labelCls}>Backdrop (Upload) <span className="text-neutral-600">· wide/landscape</span></label>
+                  <div onClick={() => backdropInputRef.current?.click()}
+                    className="border border-dashed border-white/15 hover:border-[#e8a020]/40 rounded-xl p-5 text-center cursor-pointer transition-all">
+                    {backdropFile ? <p className="text-white text-sm">{backdropFile.name}</p> : <p className="text-neutral-500 text-sm">Click to upload</p>}
+                  </div>
+                  <input ref={backdropInputRef} type="file" accept="image/*" className="hidden" onChange={e => setBackdropFile(e.target.files?.[0] ?? null)} />
+                </div>
+                <div>
+                  <label className={labelCls}>Poster URL <span className="text-neutral-600">(or paste a link)</span></label>
                   <input value={data.thumbnail_url} onChange={e => set('thumbnail_url', e.target.value)} placeholder="https://..." className={inputCls} />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className={labelCls}>Backdrop Image URL</label>
+                <div>
+                  <label className={labelCls}>Backdrop URL <span className="text-neutral-600">(or paste a link)</span></label>
                   <input value={data.backdrop_url} onChange={e => set('backdrop_url', e.target.value)} placeholder="https://..." className={inputCls} />
                 </div>
               </div>
