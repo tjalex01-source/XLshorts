@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import Hls from 'hls.js';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { Film, Category, UserRole } from '../types/database';
@@ -8,8 +9,49 @@ import {
   LayoutDashboard, Film as FilmIcon, Tag, Megaphone, Users,
   BarChart2, ChevronRight, Loader2, Check, X, AlertCircle,
   Plus, Edit2, Trash2, Eye, EyeOff, Search, ShieldCheck, UserCheck,
-  Clock, UserPlus, Star, GripVertical, ArrowUp, ArrowDown
+  Clock, UserPlus, Star, GripVertical, ArrowUp, ArrowDown, Play
 } from 'lucide-react';
+
+// In-place film preview for admins — plays Cloudflare HLS (via hls.js) or a
+// direct mp4/URL, with no ads, so they can watch before approving.
+function PreviewModal({ film, onClose }: { film: Film; onClose: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = videoRef.current;
+    const url = film.video_url;
+    if (!v || !url) return;
+    const isHls = url.includes('.m3u8');
+    const nativeHls = v.canPlayType('application/vnd.apple.mpegurl');
+    if (isHls && !nativeHls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(url);
+      hls.attachMedia(v);
+      return () => hls.destroy();
+    }
+    v.src = url;
+    return () => { v.removeAttribute('src'); v.load(); };
+  }, [film.video_url]);
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="relative w-full max-w-4xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-2 gap-3">
+          <p className="text-white font-semibold text-sm truncate">{film.title}</p>
+          <button onClick={onClose} className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-all">
+            <X size={16} />
+          </button>
+        </div>
+        {film.video_url ? (
+          <video ref={videoRef} controls autoPlay className="w-full aspect-video bg-black rounded-lg" />
+        ) : (
+          <div className="w-full aspect-video bg-[#141414] rounded-lg flex items-center justify-center text-neutral-500 text-sm">
+            This film has no video uploaded yet.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 type Tab = 'overview' | 'films' | 'featured' | 'categories' | 'creators' | 'users' | 'ads';
 
@@ -407,6 +449,7 @@ function FilmsTab() {
   const [editFilm, setEditFilm] = useState<Film | null>(null);
   const [reviewNote, setReviewNote] = useState('');
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [previewFilm, setPreviewFilm] = useState<Film | null>(null);
 
   useEffect(() => { loadFilms(); }, []);
 
@@ -608,6 +651,10 @@ function FilmsTab() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap sm:justify-end sm:shrink-0">
+                    <button onClick={() => setPreviewFilm(film)}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-white/8 hover:bg-white/15 text-neutral-200 hover:text-white text-xs font-medium rounded-lg transition-all">
+                      <Play size={12} /> Preview
+                    </button>
                     {ff.admin_review_status === 'pending_review' && !isReviewing && (
                       <>
                         <button onClick={() => setReviewStatus(film.id, 'approved')}
@@ -688,6 +735,8 @@ function FilmsTab() {
           )}
         </div>
       )}
+
+      {previewFilm && <PreviewModal film={previewFilm} onClose={() => setPreviewFilm(null)} />}
     </div>
   );
 }
