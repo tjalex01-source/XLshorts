@@ -9,7 +9,7 @@ import { getAdSchedule, selectAdsForDuration } from '../lib/adUtils';
 import AdOverlay from '../components/AdOverlay';
 import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize,
-  SkipForward, SkipBack, ChevronLeft, Settings, Loader2, Layers
+  SkipForward, SkipBack, ChevronLeft, Settings, Loader2, Layers, Star
 } from 'lucide-react';
 
 type Phase = 'loading' | 'pre-roll' | 'film' | 'mid-roll' | 'complete';
@@ -44,6 +44,24 @@ export default function Player() {
   const [showControls, setShowControls] = useState(true);
   const [buffering, setBuffering] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [ratedScore, setRatedScore] = useState(0);
+  const [rateHover, setRateHover] = useState(0);
+
+  // Load the viewer's existing rating for this film (so the end-card reflects it)
+  useEffect(() => {
+    if (!user || !id) { setRatedScore(0); return; }
+    supabase.from('film_ratings').select('score').eq('user_id', user.id).eq('film_id', id).maybeSingle()
+      .then(({ data }) => setRatedScore((data as { score?: number } | null)?.score ?? 0));
+  }, [user, id]);
+
+  async function rateFilm(score: number) {
+    if (!user || !id) return;
+    setRatedScore(score);
+    await supabase.from('film_ratings').upsert(
+      { film_id: id, user_id: user.id, score, updated_at: new Date().toISOString() },
+      { onConflict: 'film_id,user_id' }
+    );
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -242,7 +260,7 @@ export default function Player() {
             if (nextEpisode) {
               navigate(`/watch/${nextEpisode.id}`);
             } else {
-              navigate(`/film/${id}`);
+              setPhase('complete');
             }
           }}
           muted={muted}
@@ -279,6 +297,52 @@ export default function Player() {
           placement="mid-roll"
           onComplete={() => setPhase('film')}
         />
+      )}
+
+      {/* End-of-film card with a rating nudge */}
+      {phase === 'complete' && film && (
+        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-7 bg-black/95 px-6 text-center">
+          <div>
+            <p className="text-neutral-400 text-sm mb-1">You finished</p>
+            <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight">{film.title}</h2>
+          </div>
+          <div className="flex flex-col items-center gap-3">
+            <p className="text-neutral-200 text-base font-medium">{ratedScore ? 'Thanks for rating!' : 'How would you rate it?'}</p>
+            <div className="flex items-center gap-2" onMouseLeave={() => setRateHover(0)}>
+              {[1, 2, 3, 4, 5].map(i => (
+                <button
+                  key={i}
+                  disabled={!user}
+                  onClick={() => rateFilm(i)}
+                  onMouseEnter={() => setRateHover(i)}
+                  className={`transition-transform ${user ? 'hover:scale-110 cursor-pointer' : 'opacity-50 cursor-default'}`}
+                >
+                  <Star
+                    size={40}
+                    fill={i <= (rateHover || ratedScore) ? '#e8a020' : 'none'}
+                    className={i <= (rateHover || ratedScore) ? 'text-[#e8a020]' : 'text-neutral-600'}
+                  />
+                </button>
+              ))}
+            </div>
+            {!user && <p className="text-neutral-500 text-xs">Sign in to rate this film</p>}
+            {ratedScore > 0 && <p className="text-[#e8a020] text-sm font-semibold">{ratedScore}/5</p>}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={() => { setResumePosition(0); const v = videoRef.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } setPhase('film'); }}
+              className="flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm rounded-full border border-white/20 transition-all"
+            >
+              <Play size={16} /> Watch again
+            </button>
+            <Link to={`/film/${id}`} className="flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm rounded-full border border-white/20 transition-all">
+              More info
+            </Link>
+            <Link to="/browse" className="flex items-center gap-2 px-7 py-3 bg-[#e8a020] hover:bg-[#d4911a] text-black font-bold text-sm rounded-full transition-all">
+              Browse more films
+            </Link>
+          </div>
+        </div>
       )}
 
       {/* Next Up banner (series episodes) */}

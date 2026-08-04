@@ -8,9 +8,9 @@ import * as tus from 'tus-js-client';
 const API_BASE = 'https://api.xlcoverage.com';
 const BUNNY_CDN_HOST = 'vz-b7d733f1-9d4.b-cdn.net';
 
-// Length limits (seconds): a short film is up to 40 min; episodes up to 15 min.
+// Length limits (seconds): a short film is up to 40 min; episodes up to 20 min.
 const FILM_MAX_SECONDS = 2400;
-const EPISODE_MAX_SECONDS = 900;
+const EPISODE_MAX_SECONDS = 1200;
 
 function fmtDuration(secs: number): string {
   if (!secs || secs < 0) return '—';
@@ -1279,7 +1279,7 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
     if (!data.title.trim()) { setError('Title is required.'); return; }
     if (contentType === 'episode') {
       if (!data.series_id) { setError('Please select a series for this episode.'); return; }
-      if (data.duration_seconds > EPISODE_MAX_SECONDS) { setError(`Episodes must be 15 minutes or less (this one is ${fmtDuration(data.duration_seconds)}).`); return; }
+      if (data.duration_seconds > EPISODE_MAX_SECONDS) { setError(`Episodes must be 20 minutes or less (this one is ${fmtDuration(data.duration_seconds)}).`); return; }
     } else if (data.duration_seconds > FILM_MAX_SECONDS) {
       setError(`Short films must be 40 minutes or less (this one is ${fmtDuration(data.duration_seconds)}).`); return;
     }
@@ -1426,7 +1426,7 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
           <h1 className="text-2xl font-bold text-white">{film ? (contentType === 'episode' ? 'Edit Episode' : 'Edit Film') : (contentType === 'episode' ? 'Upload Episode' : 'Upload Film')}</h1>
           {contentType === 'episode' && (
             <p className="text-xs text-[#e8a020] mt-1 flex items-center gap-1.5">
-              <Info size={11} /> Episodes must be 15 minutes (900 seconds) or less
+              <Info size={11} /> Episodes must be 20 minutes or less
             </p>
           )}
         </div>
@@ -1496,7 +1496,7 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
                   <Clock size={13} className="text-neutral-500 shrink-0" />
                   <span className="text-neutral-300">{data.duration_seconds > 0 ? fmtDuration(data.duration_seconds) : 'From your video'}</span>
                 </div>
-                {data.duration_seconds > EPISODE_MAX_SECONDS && <p className="text-red-400 text-xs mt-1">Exceeds 15-minute episode limit</p>}
+                {data.duration_seconds > EPISODE_MAX_SECONDS && <p className="text-red-400 text-xs mt-1">Exceeds 20-minute episode limit</p>}
               </div>
             </div>
             <div>
