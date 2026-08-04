@@ -70,10 +70,15 @@ export default function HeroSection({ films, watchlistIds, onToggleWatchlist }: 
 
           {/* Meta */}
           <div className="flex flex-wrap items-center gap-3 mb-4">
-            <div className="flex items-center gap-1">
-              <Star size={14} fill="#e8a020" className="text-[#e8a020]" />
-              <span className="text-[#e8a020] font-bold text-sm">{film.imdb_score}</span>
-            </div>
+            {(film.rating_count ?? 0) > 0 ? (
+              <div className="flex items-center gap-1">
+                <Star size={14} fill="#e8a020" className="text-[#e8a020]" />
+                <span className="text-[#e8a020] font-bold text-sm">{Number(film.avg_rating).toFixed(1)}</span>
+                <span className="text-neutral-500 text-xs">({film.rating_count})</span>
+              </div>
+            ) : (
+              <span className="text-neutral-500 text-xs">Not yet rated</span>
+            )}
             <span className="text-neutral-400 text-sm">{film.release_year}</span>
             <span className="px-2 py-0.5 border border-neutral-600 text-neutral-400 text-xs rounded">{film.rating}</span>
             <span className="text-neutral-400 text-sm">{formatDuration(film.duration_seconds)}</span>

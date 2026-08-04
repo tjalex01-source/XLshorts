@@ -7,6 +7,30 @@ import * as tus from 'tus-js-client';
 // pull-zone host used to build HLS playback URLs.
 const API_BASE = 'https://api.xlcoverage.com';
 const BUNNY_CDN_HOST = 'vz-b7d733f1-9d4.b-cdn.net';
+
+// Length limits (seconds): a short film is up to 40 min; episodes up to 15 min.
+const FILM_MAX_SECONDS = 2400;
+const EPISODE_MAX_SECONDS = 900;
+
+function fmtDuration(secs: number): string {
+  if (!secs || secs < 0) return '—';
+  const m = Math.floor(secs / 60);
+  const s = Math.round(secs % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// Read a video's real duration (seconds) from a File or URL via a <video> element.
+function probeDuration(src: File | string): Promise<number> {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    const isFile = typeof src !== 'string';
+    const url = isFile ? URL.createObjectURL(src) : src;
+    v.onloadedmetadata = () => { if (isFile) URL.revokeObjectURL(url); resolve(Number.isFinite(v.duration) ? Math.round(v.duration) : 0); };
+    v.onerror = () => { if (isFile) URL.revokeObjectURL(url); resolve(0); };
+    v.src = url;
+  });
+}
 import { useAuth } from '../contexts/AuthContext';
 import type { Film, Category, Genre } from '../types/database';
 import { CONTENT_RATINGS } from '../types/database';
@@ -1255,7 +1279,9 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
     if (!data.title.trim()) { setError('Title is required.'); return; }
     if (contentType === 'episode') {
       if (!data.series_id) { setError('Please select a series for this episode.'); return; }
-      if (data.duration_seconds > 900) { setError('Episodes must be 15 minutes (900 seconds) or less. Please check your duration.'); return; }
+      if (data.duration_seconds > EPISODE_MAX_SECONDS) { setError(`Episodes must be 15 minutes or less (this one is ${fmtDuration(data.duration_seconds)}).`); return; }
+    } else if (data.duration_seconds > FILM_MAX_SECONDS) {
+      setError(`Short films must be 40 minutes or less (this one is ${fmtDuration(data.duration_seconds)}).`); return;
     }
     setError(''); setSaving(true);
 
@@ -1465,10 +1491,12 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
                 <input type="number" min={1} value={data.episode_number} onChange={e => set('episode_number', Number(e.target.value))} className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>Duration (seconds) <span className="text-yellow-400">max 900</span></label>
-                <input type="number" max={900} value={data.duration_seconds} onChange={e => set('duration_seconds', Number(e.target.value))}
-                  className={`${inputCls} ${data.duration_seconds > 900 ? 'border-red-500/60 focus:border-red-500/70' : ''}`} />
-                {data.duration_seconds > 900 && <p className="text-red-400 text-xs mt-1">Exceeds 15 minute limit</p>}
+                <label className={labelCls}>Length <span className="text-neutral-600">(auto-detected)</span></label>
+                <div className={`${inputCls} flex items-center gap-2 ${data.duration_seconds > EPISODE_MAX_SECONDS ? 'border-red-500/60' : ''}`}>
+                  <Clock size={13} className="text-neutral-500 shrink-0" />
+                  <span className="text-neutral-300">{data.duration_seconds > 0 ? fmtDuration(data.duration_seconds) : 'From your video'}</span>
+                </div>
+                {data.duration_seconds > EPISODE_MAX_SECONDS && <p className="text-red-400 text-xs mt-1">Exceeds 15-minute episode limit</p>}
               </div>
             </div>
             <div>
@@ -1499,10 +1527,6 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
             <div className="grid sm:grid-cols-2 gap-4">
               <div><label className={labelCls}>Director</label><input value={data.director} onChange={e => set('director', e.target.value)} className={inputCls} /></div>
               <div><label className={labelCls}>Release Year</label><input type="number" value={data.release_year} onChange={e => set('release_year', Number(e.target.value))} className={inputCls} /></div>
-              {contentType === 'film' && (
-                <div><label className={labelCls}>Duration (seconds)</label><input type="number" value={data.duration_seconds} onChange={e => set('duration_seconds', Number(e.target.value))} placeholder="e.g. 1200 = 20 min" className={inputCls} /></div>
-              )}
-              <div><label className={labelCls}>IMDb Score</label><input type="number" step="0.1" min="0" max="10" value={data.imdb_score} onChange={e => set('imdb_score', Number(e.target.value))} className={inputCls} /></div>
               <div><label className={labelCls}>Language</label><input value={data.language} onChange={e => set('language', e.target.value)} placeholder="English" className={inputCls} /></div>
               <div><label className={labelCls}>Country of Origin</label><input value={data.country_of_origin} onChange={e => set('country_of_origin', e.target.value)} className={inputCls} /></div>
             </div>
@@ -1636,18 +1660,39 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
                       <><p className="text-neutral-400">Click to select video file</p><p className="text-neutral-600 text-xs mt-1">MP4, WebM, MOV · Max 5GB</p></>
                     )}
                   </div>
-                  <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={e => setVideoFile(e.target.files?.[0] ?? null)} />
+                  <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden"
+                    onChange={async e => {
+                      const f = e.target.files?.[0] ?? null;
+                      setVideoFile(f);
+                      if (f) set('duration_seconds', await probeDuration(f));
+                    }} />
                 </div>
               ) : (
                 <div>
                   <label className={labelCls}>Video URL</label>
-                  <input value={data.video_url} onChange={e => set('video_url', e.target.value)} placeholder="https://..." className={inputCls} />
+                  <input value={data.video_url} onChange={e => set('video_url', e.target.value)}
+                    onBlur={async e => { const u = e.target.value.trim(); if (u) { const d = await probeDuration(u); if (d) set('duration_seconds', d); } }}
+                    placeholder="https://..." className={inputCls} />
                   <p className="text-xs text-yellow-500/80 mt-2 flex items-start gap-1.5">
                     <AlertCircle size={12} className="shrink-0 mt-0.5" />
                     External URLs bypass ad delivery. Upload directly to ensure ad revenue.
                   </p>
                 </div>
               )}
+              {/* Auto-detected length + limit (no manual entry needed) */}
+              {data.duration_seconds > 0 && (() => {
+                const maxSecs = contentType === 'episode' ? EPISODE_MAX_SECONDS : FILM_MAX_SECONDS;
+                const over = data.duration_seconds > maxSecs;
+                return (
+                  <p className={`text-xs mt-3 flex items-center gap-1.5 ${over ? 'text-red-400' : 'text-neutral-400'}`}>
+                    <Clock size={12} className="shrink-0" />
+                    Length <span className="font-semibold text-neutral-200">{fmtDuration(data.duration_seconds)}</span>
+                    {over
+                      ? <span>— over the {Math.round(maxSecs / 60)}-minute limit for {contentType === 'episode' ? 'episodes' : 'short films'}</span>
+                      : <span className="text-neutral-600">· under the {Math.round(maxSecs / 60)}-min limit ✓</span>}
+                  </p>
+                );
+              })()}
             </div>
             <div>
               <h3 className="text-sm font-semibold text-neutral-300 mb-1">Poster &amp; Backdrop</h3>

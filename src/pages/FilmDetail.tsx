@@ -394,19 +394,14 @@ export default function FilmDetail() {
 
             {/* Meta */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mb-4">
-              {film.imdb_score > 0 && (
+              {ratingCount > 0 ? (
                 <div className="flex items-center gap-1.5">
                   <Star size={15} fill="#e8a020" className="text-[#e8a020]" />
-                  <span className="text-[#e8a020] font-bold">{film.imdb_score}</span>
-                  <span className="text-neutral-500 text-sm">IMDb</span>
+                  <span className="text-[#e8a020] font-bold">{avgRating.toFixed(1)}</span>
+                  <span className="text-neutral-500 text-sm">Audience ({ratingCount})</span>
                 </div>
-              )}
-              {avgRating > 0 && (
-                <div className="flex items-center gap-1.5">
-                  <Star size={15} fill="#fff" className="text-white" />
-                  <span className="text-white font-bold">{avgRating.toFixed(1)}</span>
-                  <span className="text-neutral-500 text-sm">Audience</span>
-                </div>
+              ) : (
+                <span className="text-neutral-500 text-sm">Not yet rated — be the first below</span>
               )}
               <div className="flex items-center gap-1.5 text-neutral-400 text-sm">
                 <Calendar size={14} />{film.release_year}

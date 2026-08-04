@@ -808,7 +808,6 @@ function FilmForm({ film, onSave, onCancel }: FilmFormProps) {
         {field('Director', 'director')}
         {field('Release Year', 'release_year', 'number')}
         {field('Duration (seconds)', 'duration_seconds', 'number')}
-        {field('IMDb Score', 'imdb_score', 'number', { step: '0.1', min: '0', max: '10' })}
         <div>
           <label className="block text-xs font-medium text-neutral-400 mb-1">Content Rating</label>
           <select value={data.rating} onChange={e => setData(d => ({ ...d, rating: e.target.value }))} className="w-full px-3 py-2 bg-[#0a0a0a] border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-[#e8a020]/50 transition-all">

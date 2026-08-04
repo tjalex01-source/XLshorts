@@ -71,9 +71,13 @@ export default function FilmCard({ film, inWatchlist, onToggleWatchlist, size = 
             </div>
             <p className="text-white font-semibold text-xs mt-2 line-clamp-1">{film.title}</p>
             <div className="flex items-center gap-2 mt-0.5">
-              <Star size={10} fill="#e8a020" className="text-[#e8a020]" />
-              <span className="text-[10px] text-neutral-300">{film.imdb_score}</span>
-              <span className="text-[10px] text-neutral-400">&middot;</span>
+              {(film.rating_count ?? 0) > 0 && (
+                <>
+                  <Star size={10} fill="#e8a020" className="text-[#e8a020]" />
+                  <span className="text-[10px] text-neutral-300">{Number(film.avg_rating).toFixed(1)}</span>
+                  <span className="text-[10px] text-neutral-400">&middot;</span>
+                </>
+              )}
               <span className="text-[10px] text-neutral-400">{formatDuration(film.duration_seconds)}</span>
             </div>
           </div>
