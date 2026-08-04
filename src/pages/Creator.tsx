@@ -3,10 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import * as tus from 'tus-js-client';
 
-// Shared backend (creates one-time Cloudflare Stream upload URLs) + the Stream
-// customer subdomain used to build playback URLs.
+// Shared backend (mints signed Bunny Stream upload credentials) + the Bunny
+// pull-zone host used to build HLS playback URLs.
 const API_BASE = 'https://api.xlcoverage.com';
-const CF_CUSTOMER_CODE = 'xci8kety2wyxb75i';
+const BUNNY_CDN_HOST = 'vz-b7d733f1-9d4.b-cdn.net';
 import { useAuth } from '../contexts/AuthContext';
 import type { Film, Category, Genre } from '../types/database';
 import { CONTENT_RATINGS } from '../types/database';
@@ -1059,35 +1059,41 @@ interface FilmUploadFormProps {
   onCancel: () => void;
 }
 
-// Upload a video to Cloudflare Stream via resumable tus. Our backend mints a
-// one-time upload URL (keeping the Stream token server-side); the browser then
-// uploads straight to Cloudflare — chunked, auto-resuming, multi-GB safe.
-// Returns the Stream video uid.
-async function uploadToStream(file: File, onProgress: (pct: number) => void): Promise<string> {
+// Upload a video to Bunny Stream via resumable tus. Our backend creates the
+// Bunny video and returns short-lived, video-scoped signed credentials (the
+// Bunny API key stays server-side); the browser then uploads straight to
+// Bunny — chunked, auto-resuming, multi-GB safe. Returns the Bunny video guid.
+async function uploadToBunny(file: File, title: string, onProgress: (pct: number) => void): Promise<string> {
   const { data: { session } } = await supabase.auth.getSession();
   const accessToken = session?.access_token;
   if (!accessToken) throw new Error('Your session expired — please sign in again.');
 
-  // 1) ask our backend for a one-time Cloudflare upload URL
-  const resp = await fetch(`${API_BASE}/api/stream-create-upload`, {
+  // 1) ask our backend to create the Bunny video + sign the upload
+  const resp = await fetch(`${API_BASE}/api/bunny-create-upload`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ uploadLength: file.size, name: file.name }),
+    body: JSON.stringify({ title }),
   });
   if (!resp.ok) {
     const e = await resp.json().catch(() => ({} as { error?: string }));
     throw new Error(e.error || `Could not start the upload (${resp.status}).`);
   }
-  const { uploadURL, uid } = await resp.json();
-  if (!uploadURL || !uid) throw new Error('Upload service did not return an upload URL.');
+  const { videoId, libraryId, signature, expires, endpoint } = await resp.json();
+  if (!videoId || !signature) throw new Error('Upload service did not return upload credentials.');
 
-  // 2) resumable upload straight to Cloudflare (uploadUrl was created server-side)
+  // 2) resumable upload straight to Bunny
   await new Promise<void>((resolve, reject) => {
     const upload = new tus.Upload(file, {
-      uploadUrl: uploadURL,
-      chunkSize: 52428800, // 50MB — Cloudflare requires >=5MB, multiple of 256KiB
+      endpoint: endpoint || 'https://video.bunnycdn.com/tusupload',
       retryDelays: [0, 3000, 5000, 10000, 20000],
-      metadata: { name: file.name, filetype: file.type },
+      headers: {
+        AuthorizationSignature: signature,
+        AuthorizationExpire: String(expires),
+        VideoId: videoId,
+        LibraryId: String(libraryId),
+      },
+      chunkSize: 52428800, // 50MB chunks
+      metadata: { filetype: file.type || 'video/mp4', title },
       onError: reject,
       onProgress: (sent, total) => onProgress(total ? Math.round((sent / total) * 100) : 0),
       onSuccess: () => resolve(),
@@ -1095,7 +1101,7 @@ async function uploadToStream(file: File, onProgress: (pct: number) => void): Pr
     upload.start();
   });
 
-  return uid as string;
+  return videoId as string;
 }
 
 function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeasonNumber, onSave, onCancel }: FilmUploadFormProps) {
@@ -1261,9 +1267,9 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
     if (uploadMode === 'file' && videoFile) {
       setUploading(true);
       setUploadPct(0);
-      let streamUid: string;
+      let bunnyId: string;
       try {
-        streamUid = await uploadToStream(videoFile, setUploadPct);
+        bunnyId = await uploadToBunny(videoFile, data.title.trim() || videoFile.name, setUploadPct);
       } catch (err) {
         setUploading(false);
         setError(`Video upload failed: ${err instanceof Error ? err.message : 'Please try again.'}`);
@@ -1271,10 +1277,10 @@ function FilmUploadForm({ userId, film, contentType, lockedSeriesId, lockedSeaso
         return;
       }
       setUploading(false);
-      // Cloudflare Stream: keep the video id, and point video_url at the
-      // adaptive HLS manifest the Player streams from.
-      videoStoragePath = `stream:${streamUid}`;
-      videoUrl = `https://customer-${CF_CUSTOMER_CODE}.cloudflarestream.com/${streamUid}/manifest/video.m3u8`;
+      // Bunny Stream: keep the video guid, and point video_url at the adaptive
+      // HLS manifest the Player streams from.
+      videoStoragePath = `bunny:${bunnyId}`;
+      videoUrl = `https://${BUNNY_CDN_HOST}/${bunnyId}/playlist.m3u8`;
     }
 
     if (thumbnailFile) {
