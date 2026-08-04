@@ -105,6 +105,18 @@ export default function Player() {
     const nativeHls = v.canPlayType('application/vnd.apple.mpegurl');
     if (isHls && !nativeHls && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
+      // Recover from transient network/media hiccups in place instead of letting
+      // a fatal error kill playback or reset it to the start.
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();          // resume loading; keeps current position
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();  // recover the media pipeline without restarting
+        } else {
+          hls.destroy();
+        }
+      });
       hls.loadSource(url);
       hls.attachMedia(v);
       return () => hls.destroy();
