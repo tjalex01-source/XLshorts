@@ -302,10 +302,10 @@ export default function Player() {
       {/* Film controls */}
       <div
         className={`absolute inset-0 transition-opacity duration-300 ${showFilmControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-        onClick={e => e.stopPropagation()}
+        onClick={() => { if (!showSettings) togglePlay(); }}
       >
         {/* Top bar */}
-        <div className="absolute top-0 left-0 right-0 px-6 py-4 bg-gradient-to-b from-black/80 to-transparent flex items-center gap-4">
+        <div className="absolute top-0 left-0 right-0 px-6 py-4 bg-gradient-to-b from-black/80 to-transparent flex items-center gap-4" onClick={e => e.stopPropagation()}>
           <button
             onClick={() => { saveProgress(); navigate(-1); }}
             className="w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors text-white xl-focusable"
@@ -342,7 +342,7 @@ export default function Player() {
         </div>
 
         {/* Bottom controls */}
-        <div className="absolute bottom-0 left-0 right-0 px-6 pb-6 pt-16 bg-gradient-to-t from-black/90 to-transparent">
+        <div className="absolute bottom-0 left-0 right-0 px-6 pb-6 pt-16 bg-gradient-to-t from-black/90 to-transparent" onClick={e => e.stopPropagation()}>
           {/* Progress */}
           <div className="mb-4">
             <input

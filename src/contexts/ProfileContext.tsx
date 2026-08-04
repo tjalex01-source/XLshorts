@@ -63,7 +63,12 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       sessionStorage.removeItem('xl_active_profile');
       setLoadingProfiles(false);
     }
-  }, [user]);
+    // Depend on the user *id*, not the user object. Supabase hands back a new
+    // user object on every token refresh (which happens when a tab regains
+    // focus); keying on the object would re-run this, flip loadingProfiles, and
+    // remount the whole app — restarting any playing video.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   async function refreshProfiles() {
     if (!user) return;
