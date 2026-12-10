@@ -1,13 +1,15 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { setNewsWanted } from '../lib/news';
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: string | null }>;
+  /** `news`: the person ticked "Email me news". See lib/news.ts. */
+  signUp: (email: string, password: string, news?: boolean) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -45,9 +47,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error: null };
   };
 
-  const signUp = async (email: string, password: string): Promise<{ error: string | null }> => {
-    const { error } = await supabase.auth.signUp({ email, password });
+  const signUp = async (email: string, password: string, news = false): Promise<{ error: string | null }> => {
+    const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return { error: error.message };
+    // Kept only when ticked and sign-up handed back a session. Never fails the sign-up.
+    if (news && data.session?.user) await setNewsWanted(data.session.user.id, true);
     return { error: null };
   };
 

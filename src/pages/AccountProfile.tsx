@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useProfile } from '../contexts/ProfileContext';
 import { supabase } from '../lib/supabase';
+import { newsWanted, setNewsWanted } from '../lib/news';
 import { ProfileAvatar, PRESET_AVATARS, ProfileForm as ProfileFormFull } from '../components/ProfileSelector';
 import type { Profile } from '../types/database';
 
@@ -295,6 +296,52 @@ function ChangePasswordSection() {
   );
 }
 
+// "Email me news" — one answer across Xandland; no row means no. See lib/news.ts.
+function NewsSection({ userId }: { userId: string }) {
+  const [wants, setWants] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    newsWanted(userId).then((yes) => {
+      if (!live) return;
+      setWants(yes);
+      setLoaded(true);
+    });
+    return () => { live = false; };
+  }, [userId]);
+
+  async function change(next: boolean) {
+    setBusy(true);
+    setWants(next);
+    const kept = await setNewsWanted(userId, next);
+    if (!kept) setWants(!next);
+    setSaid(kept
+      ? (next ? 'Saved. You will hear from us now and then.' : 'Saved. No news emails will come to you.')
+      : 'That could not be saved just now. Try again in a moment.');
+    setBusy(false);
+  }
+
+  return (
+    <div className="p-5 bg-white/5 border border-white/8 rounded-2xl">
+      <h3 className="text-base font-bold text-white mb-4">News by Email</h3>
+      <label className="flex items-start gap-3 text-sm text-neutral-300 leading-relaxed cursor-pointer">
+        <input
+          type="checkbox"
+          checked={wants}
+          disabled={busy || !loaded}
+          onChange={e => change(e.target.checked)}
+          className="mt-1 shrink-0 accent-[#e8a020]"
+        />
+        <span>Email me news about XLShorts and the rest of Xandland. This one answer counts on every Xandland site.</span>
+      </label>
+      {said && <p role="status" className="text-neutral-400 text-xs mt-3">{said}</p>}
+    </div>
+  );
+}
+
 export default function AccountProfile() {
   const { user, signOut } = useAuth();
   const { profiles, activeProfile, setActiveProfile, deleteProfile, loadingProfiles } = useProfile();
@@ -477,6 +524,8 @@ export default function AccountProfile() {
             </div>
 
             <ChangePasswordSection />
+
+            <NewsSection userId={user.id} />
 
             <button
               onClick={signOut}

@@ -29,7 +29,7 @@ export default function PrivacyPolicy() {
             <h1 className="text-4xl font-black text-white mb-2">
               Privacy <span className="text-[#e8a020]">Policy</span>
             </h1>
-            <p className="text-neutral-500 text-sm">Last Updated: June 2026</p>
+            <p className="text-neutral-500 text-sm">Last Updated: December 2026</p>
             <p className="text-neutral-500 text-sm mt-1">
               XLShorts is a service of <span className="text-neutral-300">Xandland Enterprises, LLC</span>, a Texas limited liability company.
             </p>
@@ -107,6 +107,7 @@ export default function PrivacyPolicy() {
               <li><span className="text-white font-semibold">Data Portability:</span> You may request a copy of the personal data we hold about you.</li>
               <li><span className="text-white font-semibold">Opt-Out of Marketing:</span> You may unsubscribe from marketing communications at any time by following the unsubscribe link in any email we send.</li>
             </ul>
+            <p><span className="text-white font-semibold">Email Me News:</span> If you tick "Email me news" on your Account page, we keep that answer, when you gave it, and on which Xandland site. It is one answer across every Xandland site: it starts empty, and you can change it on your Account page or from any of those emails.</p>
             <p>To exercise any of these rights, contact us at <span className="text-neutral-300">privacy@xandland.com</span>.</p>
           </Section>
 
